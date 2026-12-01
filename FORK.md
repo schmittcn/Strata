@@ -30,13 +30,14 @@ matters (upstream rewrites it every release).
 - Live tuning (flags, `--expert-vram`, which binary a model uses) is not in git. It lives in
   `~/.config/strata/patches.json` and is applied with `strata-switch apply`.
 
-## What the fork carries (2026-11-29, on upstream 0.1.71 / 8db8753d5)
+## What the fork carries (2026-12-01, on upstream 0.1.71 / 8db8753d5)
 
 | Patch | Branch / commit | Status | Recheck after an upstream merge |
 |---|---|---|---|
 | `--kv fp8` decode attention per KV-head group (`k_attn_part8g`) | `pr/q36-attn8-gqa` | upstream PR #7397, open | Ornith 40K decode |
 | strata-inkling on RDNA2: rocBLAS prompt route, tiled attention, KV splits | `pr/ink-rdna2-prompt` | upstream PR #7335, open | Inkling prompt tok/s |
 | int8 expert kernels: IQ4_XS as a down format | `fa969cfd8` | upstream PR #6197, open | - |
+| int8 expert kernels: Q4_K as a down format (official Ornith Q4_K_M prompts +66-91% on a build without MMQ) | `pr/i8-q4k-down` | upstream PR #7617, open. Shares lines with #6197: the merge into `local` combines both (12 and 23) | - (no effect on the MMQ builds; live Ornith is IQ4_XS on MMQ) |
 | llama.cpp MMQ build path (reverts upstream's removal, #6269; about 30K lines of vendored `ggml-cuda`) | `5476349c4`, `3f2318154` | fork-only: Ornith prompt +40%. **The largest maintenance cost.** | Every release: does stock's prompt path match the MMQ build on Ornith? If yes, drop the revert |
 | `tools/local/strata-switch` and local setup fixes | various | fork-only tooling | - |
 
