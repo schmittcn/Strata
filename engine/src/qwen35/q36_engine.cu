@@ -3573,13 +3573,22 @@ struct Engine {
         static const bool off = std::getenv("STRATA_Q36_FIXED_SLOTS") != nullptr;   // the slots as placed (tests)
         if (!m->hybrid || off || warming) return;
         const int64_t ne = m->g.n_expert;
+        // STRATA_Q36_FAIR_SWAPS=N (fork): N swaps per rebalance (0 keeps the caller's), the walk starts one layer later
+        // each time and every layer's counts decay, so the budget no longer goes to the first layers only
+        static const char* fair_s = std::getenv("STRATA_Q36_FAIR_SWAPS");
+        static const int fair_n = fair_s ? std::atoi(fair_s) : -1;
+        if (fair_n > 0 && max_swaps < fair_n) max_swaps = fair_n;
+        static size_t rr = 0;
+        const size_t nly = hy.size(), l0 = fair_n >= 0 && nly ? rr++ % nly : 0;
         int left = max_swaps;
         dump_expert_profile();
-        for (size_t li = 0; li < hy.size() && left > 0; ++li) {
+        for (size_t k = 0; k < nly && (left > 0 || fair_n >= 0); ++k) {
+            const size_t li = (l0 + k) % nly;
             Hy& H = hy[li];
             const Layer& L = layer_at((int) li);
             const int S = L.n_slots;
             if (S <= 0 || S >= ne) continue;
+            if (left <= 0) { for (double& v : H.score) v *= 0.5; continue; }   // (fair only: the budget is spent)
             std::vector<int> order((size_t) ne);
             for (int x = 0; x < ne; ++x) order[(size_t) x] = x;
             std::sort(order.begin(), order.end(), [&](int a, int b) { return H.score[(size_t) a] > H.score[(size_t) b]; });
