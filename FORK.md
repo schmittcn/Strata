@@ -48,6 +48,15 @@ matters (upstream rewrites it every release).
 |---|---|---|
 | [#7430](https://github.com/Niko1221/Strata/issues/7430): Inkling's thinking-budget wrap-up pass is counted as prompt time; with DFlash 2 the wrap-up sometimes re-reads all the thinking | Inkling's prompt tok/s in `strata bench run` (prompt-4k especially) swings by up to ~13% between identical runs. Compare Inkling runs by time to first token or 16K prompt figures, not prompt-4k. With `drafting: dflash2` (the live setting), a reply that hits the budget can pause ~0.7 s mid-answer while the thinking is re-read. | Nothing to undo in the fork (no workaround is carried). After the upstream merge, rerun the Inkling standard-v1 pairs: prompt-4k should stop swinging. |
 
+## Parked experiments (measured, kept on a branch, not merged)
+
+- `--draft-vocab` for Q6_K heads: branch `exp/q36-draft-vocab-any`, commit `45bba340b` (about 8 lines in `head_draft`,
+  `engine/src/qwen35/q36_engine.cu`). Upstream's subset ran only on Q8_0 heads, so on both Ornith files (Q6_K
+  `output.weight`) `--draft-vocab` / `STRATA_Q36_DRAFT_VOCAB` did nothing. With the branch and 65536: standard-v1 decode
+  +2.0% on official Q4_K_M, +1.4% on IQ4_XS, prompt/sanity/VRAM unchanged
+  (`strata-bench/2026-12-01-ornith-draft-vocab{,-iq4}/RESULT.md`). Parked 2026-12-01: real but too small to carry. To pick it up, merge
+  the branch into `local` and set the env in `patches.json`. Or offer it upstream as `pr/`, after a clean main+patch A/B on Q4_K_M.
+
 ## Dropped patches
 
 - `STRATA_Q36_ROUTE_SIDE` (hybrid MoE routing copies on a side stream; branch deleted; the code is commit
