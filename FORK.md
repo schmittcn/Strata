@@ -66,6 +66,10 @@ matters (upstream rewrites it every release).
   whichever side takes it. Data: `strata-bench/2026-11-28-ornith-routeside-std/`, `strata-bench/q36-route-side-stock/`.
   **Lesson: accept a speed patch only after standard-v1, interleaved, on the real config.**
 
+Last recheck after an upstream merge: 2026-12-04, 0.2.25 (`strata-bench/2026-12-04-upstream-0225/RESULT.md`): MMQ still +71% / +55%
+prompt (4K / 16K) over stock on Ornith; new Ornith and Inkling binaries equal or +2% decode. **Never switch branches in this checkout while a
+build runs** (the build compiles whatever is checked out at that moment).
+
 ## How to recheck a patch
 
 - A/B tool: `/home/chris/LLM/strata-bench/ktrace-2026-11-28/abflags.py MODEL PATCHKEY NAME=ENV[,ENV..] ...`.
