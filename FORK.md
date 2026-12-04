@@ -30,7 +30,7 @@ matters (upstream rewrites it every release).
 - Live tuning (flags, `--expert-vram`, which binary a model uses) is not in git. It lives in
   `~/.config/strata/patches.json` and is applied with `strata-switch apply`.
 
-## What the fork carries (2026-12-01, on upstream 0.1.71 / 8db8753d5)
+## What the fork carries (2026-12-04, on upstream 0.2.25 / 781d7d55a)
 
 | Patch | Branch / commit | Status | Recheck after an upstream merge |
 |---|---|---|---|
