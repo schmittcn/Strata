@@ -30,7 +30,7 @@ matters (upstream rewrites it every release).
 - Live tuning (flags, `--expert-vram`, which binary a model uses) is not in git. It lives in
   `~/.config/strata/patches.json` and is applied with `strata-switch apply`.
 
-## What the fork carries (2026-12-04, on upstream 0.2.25 / 781d7d55a)
+## What the fork carries (2026-12-04, on upstream 0.2.26 / 067c61cde)
 
 | Patch | Branch / commit | Status | Recheck after an upstream merge |
 |---|---|---|---|
@@ -66,7 +66,7 @@ matters (upstream rewrites it every release).
   whichever side takes it. Data: `strata-bench/2026-11-28-ornith-routeside-std/`, `strata-bench/q36-route-side-stock/`.
   **Lesson: accept a speed patch only after standard-v1, interleaved, on the real config.**
 
-Last recheck after an upstream merge: 2026-12-04, 0.2.25 (`strata-bench/2026-12-04-upstream-0225/RESULT.md`): MMQ still +71% / +55%
+Last recheck after an upstream merge: 2026-12-04 evening, 0.2.26 (`strata-bench/2026-12-04-upstream-0226/RESULT.md`): new Ornith binary equal on every case with identical greedy text, new Inkling equal within noise; both live since 19:28 (`.bak-20261204b` = before). Merge conflict: upstream added Q4_K down (type 12) only under `STRATA_Q4_OPT` (q4_lite build); `local` keeps ours unconditional and keeps upstream's `STRATA_Q4_OPT=0` gate in the q4_lite build (dcfb3d242). `strata-q4-lite` (Qwen4) contains no fork code: count it as stock. Before that: 2026-12-04, 0.2.25 (`strata-bench/2026-12-04-upstream-0225/RESULT.md`): MMQ still +71% / +55%
 prompt (4K / 16K) over stock on Ornith; new Ornith and Inkling binaries equal or +2% decode. **Never switch branches in this checkout while a
 build runs** (the build compiles whatever is checked out at that moment).
 
@@ -84,4 +84,6 @@ build runs** (the build compiles whatever is checked out at that moment).
 - Inkling's binary (`terminal/engine/strata-inkling-rdna2`, pinned in patches.json) is built from `local` in `build-ink/`
   (target `strata-inkling`, gfx1030, `STRATA_BUILD_INKLING2=ON`). Since 2026-11-28 it is 0.2.23 + PR #7335. Before that
   it was an older experimental build on an 11-25 upstream base (kept as `.bak-20261128-exp1125`).
+- Qwen4 (`strata-q4-lite`, built in `build-q4lite/` with `-DQ4LITE_HIP=ON -DQ4LITE_HIP_ARCH=gfx1030`, copied to `terminal/engine/strata-q4-lite`): run configs `terminal/strata-qwen4-{compact,balanced}.json` (written by hand after setup's `install_qwen4`), patches.json `qwen4-*`: `STRATA_HIP_VMM=0` (#7884), MTP off.
+- **Don't run `strata-switch update` during a bench**: it stops the server and starts a model itself.
 - More measured lessons: `/home/chris/LLM/LEARNINGS.md`.
