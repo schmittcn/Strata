@@ -85,5 +85,6 @@ build runs** (the build compiles whatever is checked out at that moment).
   (target `strata-inkling`, gfx1030, `STRATA_BUILD_INKLING2=ON`). Since 2026-11-28 it is 0.2.23 + PR #7335. Before that
   it was an older experimental build on an 11-25 upstream base (kept as `.bak-20261128-exp1125`).
 - Qwen4 (`strata-q4-lite`, built in `build-q4lite/` with `-DQ4LITE_HIP=ON -DQ4LITE_HIP_ARCH=gfx1030`, copied to `terminal/engine/strata-q4-lite`): run configs `terminal/strata-qwen4-{compact,balanced}.json` (written by hand after setup's `install_qwen4`), patches.json `qwen4-*`: `STRATA_HIP_VMM=0` (#7884), MTP off.
+- Qwen4 UD-IQ4_XS (Unsloth GGUF, profile `qwen4-ud-iq4_xs`) runs on the main engine at the q4_lite geometry: built from `local` in `build-q4gguf-mmq/` (build-ornith's MMQ options + `-DSTRATA_GEOMETRY=q4_lite`, target `strata`), copied to `terminal/engine/strata-q4gguf-fork`, pinned in patches.json with `STRATA_DENSE_MMQ=1` and `--vram-reserve-mib 1100`. The MMQ revert gives it prompt +49% (`strata-bench/2026-12-04-qwen4-gguf/RESULT.md`). Rebuild it after every upstream merge, like Ornith. Stock comparison binary: `strata-q4gguf-stock` from `Strata-stock/build-q4gguf`.
 - **Don't run `strata-switch update` during a bench**: it stops the server and starts a model itself.
 - More measured lessons: `/home/chris/LLM/LEARNINGS.md`.
