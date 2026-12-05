@@ -57,6 +57,12 @@ matters (upstream rewrites it every release).
   (`strata-bench/2026-12-01-ornith-draft-vocab{,-iq4}/RESULT.md`). Parked 2026-12-01: real but too small to carry. To pick it up, merge
   the branch into `local` and set the env in `patches.json`. Or offer it upstream as `pr/`, after a clean main+patch A/B on Q4_K_M.
 
+- Seeded q36 slots: branch `exp/q36-seed-profile` (0b7af6d82, d4702bd34; new header `q36_seed_profile.cuh` + 2 hooks).
+  `STRATA_Q36_ROUTE_TOTALS=<path>` writes undecayed routing counts as STRP, `STRATA_Q36_SEED_PROFILE=<strp>` fills card-0
+  slots from it (upstream's `--expert-profile` only feeds the --peer-device tier). Ornith ev 9.0, profile from the hard set,
+  standard-v1: no gain (hit 64.1 vs 64.7%, decode within noise): fair swaps converge within the first requests
+  (`strata-bench/2026-12-05-ornith-hillclimb/PLAN.md`). Parked 2026-12-05.
+
 ## Dropped patches
 
 - `STRATA_Q36_ROUTE_SIDE` (hybrid MoE routing copies on a side stream; branch deleted; the code is commit
