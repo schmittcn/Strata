@@ -923,14 +923,15 @@ __global__ void k_group_hy(const int32_t* ids, int n_ent, int K_, int n_expert, 
     }
 }
 /// Fork (exp/ornith-dense-i8): k_group / k_group_hy as a 3-pass counting sort, the same groups (entry order kept).  k_group ran its scatter on one
-/// thread: ~5 ms per 2048-token chunk on gfx1030 (1.8 s of a 16.7K Ornith prompt); this is ~0.07 ms.
-// (stable): tiles of 256 entries.  C[x * nt + tile] = count of expert x in the tile, then its start;
-// R[e] = rank of entry e among its tile's entries of the same expert.  slot_of: the hybrid filter (nullptr = every entry).
-__global__ void kg_count(const int32_t* ids, int n_ent, const int32_t* slot_of, int nt, int32_t* C, int32_t* R) {
+/// thread: ~5 ms per 2048-token chunk on gfx1030 (1.8 s of a 16.7K Ornith prompt).  Tiles of 256 entries; C[tile * 512 + x] = count of expert x
+/// in the tile, then its first position; R[e] = rank of entry e among its tile's entries of the same expert.  slot_of: the hybrid filter
+/// (nullptr = every entry).  kg_scan is one block of 512 threads (one per expert) with block-wide scans: no serial loop.
+__global__ void kg_count(const int32_t* ids, int n_ent, const int32_t* slot_of, int32_t* C, int32_t* R) {
     __shared__ int tx[256];
     __shared__ int cnt[512];
     const int tile = blockIdx.x, e = tile * 256 + threadIdx.x;
-    for (int x = threadIdx.x; x < 512; x += 256) cnt[x] = 0;
+    cnt[threadIdx.x] = 0;
+    cnt[threadIdx.x + 256] = 0;
     int x = e < n_ent ? ids[e] : -1;
     if (x >= 0 && slot_of && slot_of[x] < 0) x = -1;
     tx[threadIdx.x] = x;
@@ -942,43 +943,53 @@ __global__ void kg_count(const int32_t* ids, int n_ent, const int32_t* slot_of, 
         atomicAdd(&cnt[x], 1);
     }
     __syncthreads();
-    for (int y = threadIdx.x; y < 512; y += 256) if (y * nt + tile < 512 * nt) C[y * nt + tile] = cnt[y];
+    C[(size_t) tile * 512 + threadIdx.x] = cnt[threadIdx.x];
+    C[(size_t) tile * 512 + threadIdx.x + 256] = cnt[threadIdx.x + 256];
 }
-__global__ void kg_scan(int n_expert, int nt, int32_t* C, const int32_t* slot_of, const uint8_t* blobs, unsigned long long blob,
-                        unsigned long long* grp_ptr, int32_t* grp_start, int32_t* n_groups) {
-    __shared__ int tot[512], base[512];
-    for (int x = threadIdx.x; x < n_expert; x += blockDim.x) {
-        int s = 0;
-        for (int t = 0; t < nt; ++t) s += C[x * nt + t];
-        tot[x] = s;
-    }
+__global__ void __launch_bounds__(512) kg_scan(int n_expert, int nt, int32_t* C, const int32_t* slot_of, const uint8_t* blobs,
+                                               unsigned long long blob, unsigned long long* grp_ptr, int32_t* grp_start, int32_t* n_groups) {
+    __shared__ int st[512], sg[512];
+    const int x = threadIdx.x;
+    int tot = 0;
+    if (x < n_expert)
+        for (int t = 0; t < nt; ++t) tot += C[(size_t) t * 512 + x];
+    const int fl = tot > 0;
+    st[x] = tot;
+    sg[x] = fl;
     __syncthreads();
-    if (threadIdx.x == 0) {
-        int g = 0, pos = 0;
-        for (int x = 0; x < n_expert; ++x) {
-            base[x] = pos;
-            if (tot[x] == 0) continue;
-            grp_ptr[g] = (unsigned long long) (blobs + (size_t) (slot_of ? slot_of[x] : x) * blob);
-            grp_start[g] = pos;
-            pos += tot[x];
-            ++g;
+    for (int o = 1; o < 512; o <<= 1) {   // inclusive scans of the counts and of the used-expert flags
+        const int a = x >= o ? st[x - o] : 0, b = x >= o ? sg[x - o] : 0;
+        __syncthreads();
+        st[x] += a;
+        sg[x] += b;
+        __syncthreads();
+    }
+    const int base = st[x] - tot, g = sg[x] - fl;
+    if (fl) {
+        grp_ptr[g] = (unsigned long long) (blobs + (size_t) (slot_of ? slot_of[x] : x) * blob);
+        grp_start[g] = base;
+    }
+    if (x == 511) {
+        grp_start[sg[511]] = st[511];
+        *n_groups = sg[511];
+    }
+    if (x < n_expert) {
+        int run = base;
+        for (int t = 0; t < nt; ++t) {
+            const size_t i = (size_t) t * 512 + x;
+            const int c = C[i];
+            C[i] = run;
+            run += c;
         }
-        grp_start[g] = pos;
-        *n_groups = g;
-    }
-    __syncthreads();
-    for (int x = threadIdx.x; x < n_expert; x += blockDim.x) {
-        int run = base[x];
-        for (int t = 0; t < nt; ++t) { const int c = C[x * nt + t]; C[x * nt + t] = run; run += c; }
     }
 }
-__global__ void kg_scatter(const int32_t* ids, int n_ent, int K_, const int32_t* slot_of, int nt, const int32_t* C, const int32_t* R,
+__global__ void kg_scatter(const int32_t* ids, int n_ent, int K_, const int32_t* slot_of, const int32_t* C, const int32_t* R,
                            int32_t* ent_dst, int32_t* ent_tok) {
     const int e = blockIdx.x * 256 + threadIdx.x;
     if (e >= n_ent) return;
     const int x = ids[e];
     if (slot_of && slot_of[x] < 0) return;
-    const int p = C[x * nt + blockIdx.x] + R[e];
+    const int p = C[(size_t) blockIdx.x * 512 + x] + R[e];
     ent_dst[p] = e;
     ent_tok[p] = e / K_;
 }
@@ -2764,9 +2775,9 @@ struct Engine {
         // there) and more than 512 experts keep the one-block kernels below.  ponytail: 1024 entries is a guess, not measured
         if (m->g.n_expert <= 512 && n_ent >= 1024) {
             const int nt = (n_ent + 255) / 256;
-            kg_count<<<nt, 256, 0, st>>>(ids, n_ent, slot_of, nt, kg_c, kg_r);
-            kg_scan<<<1, 256, 0, st>>>((int) m->g.n_expert, nt, kg_c, slot_of, bl, L.stride, o_ptr, o_start, o_ng);
-            kg_scatter<<<nt, 256, 0, st>>>(ids, n_ent, Kp, slot_of, nt, kg_c, kg_r, o_dst, o_tok);
+            kg_count<<<nt, 256, 0, st>>>(ids, n_ent, slot_of, kg_c, kg_r);
+            kg_scan<<<1, 512, 0, st>>>((int) m->g.n_expert, nt, kg_c, slot_of, bl, L.stride, o_ptr, o_start, o_ng);
+            kg_scatter<<<nt, 256, 0, st>>>(ids, n_ent, Kp, slot_of, kg_c, kg_r, o_dst, o_tok);
             return;
         }
         if (slot_of)
