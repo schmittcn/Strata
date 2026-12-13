@@ -922,6 +922,66 @@ __global__ void k_group_hy(const int32_t* ids, int n_ent, int K_, int n_expert, 
         }
     }
 }
+/// Fork (exp/ornith-dense-i8): k_group / k_group_hy as a 3-pass counting sort, the same groups (entry order kept).  k_group ran its scatter on one
+/// thread: ~5 ms per 2048-token chunk on gfx1030 (1.8 s of a 16.7K Ornith prompt); this is ~0.07 ms.
+// (stable): tiles of 256 entries.  C[x * nt + tile] = count of expert x in the tile, then its start;
+// R[e] = rank of entry e among its tile's entries of the same expert.  slot_of: the hybrid filter (nullptr = every entry).
+__global__ void kg_count(const int32_t* ids, int n_ent, const int32_t* slot_of, int nt, int32_t* C, int32_t* R) {
+    __shared__ int tx[256];
+    __shared__ int cnt[512];
+    const int tile = blockIdx.x, e = tile * 256 + threadIdx.x;
+    for (int x = threadIdx.x; x < 512; x += 256) cnt[x] = 0;
+    int x = e < n_ent ? ids[e] : -1;
+    if (x >= 0 && slot_of && slot_of[x] < 0) x = -1;
+    tx[threadIdx.x] = x;
+    __syncthreads();
+    if (x >= 0) {
+        int r = 0;
+        for (int j = 0; j < (int) threadIdx.x; ++j) r += tx[j] == x;
+        R[e] = r;
+        atomicAdd(&cnt[x], 1);
+    }
+    __syncthreads();
+    for (int y = threadIdx.x; y < 512; y += 256) if (y * nt + tile < 512 * nt) C[y * nt + tile] = cnt[y];
+}
+__global__ void kg_scan(int n_expert, int nt, int32_t* C, const int32_t* slot_of, const uint8_t* blobs, unsigned long long blob,
+                        unsigned long long* grp_ptr, int32_t* grp_start, int32_t* n_groups) {
+    __shared__ int tot[512], base[512];
+    for (int x = threadIdx.x; x < n_expert; x += blockDim.x) {
+        int s = 0;
+        for (int t = 0; t < nt; ++t) s += C[x * nt + t];
+        tot[x] = s;
+    }
+    __syncthreads();
+    if (threadIdx.x == 0) {
+        int g = 0, pos = 0;
+        for (int x = 0; x < n_expert; ++x) {
+            base[x] = pos;
+            if (tot[x] == 0) continue;
+            grp_ptr[g] = (unsigned long long) (blobs + (size_t) (slot_of ? slot_of[x] : x) * blob);
+            grp_start[g] = pos;
+            pos += tot[x];
+            ++g;
+        }
+        grp_start[g] = pos;
+        *n_groups = g;
+    }
+    __syncthreads();
+    for (int x = threadIdx.x; x < n_expert; x += blockDim.x) {
+        int run = base[x];
+        for (int t = 0; t < nt; ++t) { const int c = C[x * nt + t]; C[x * nt + t] = run; run += c; }
+    }
+}
+__global__ void kg_scatter(const int32_t* ids, int n_ent, int K_, const int32_t* slot_of, int nt, const int32_t* C, const int32_t* R,
+                           int32_t* ent_dst, int32_t* ent_tok) {
+    const int e = blockIdx.x * 256 + threadIdx.x;
+    if (e >= n_ent) return;
+    const int x = ids[e];
+    if (slot_of && slot_of[x] < 0) return;
+    const int p = C[x * nt + blockIdx.x] + R[e];
+    ent_dst[p] = e;
+    ent_tok[p] = e / K_;
+}
 /// The CPU pool's expert rows into the entries' rows: parts[e] = cpu[e] where miss[e].  grid (n_ent), block 256.
 __global__ void k_merge_cpu(float* parts, const float* cpu, const int32_t* miss, int n) {
     const int e = blockIdx.x;
@@ -1750,6 +1810,7 @@ struct Engine {
     float* hlast = nullptr;   // [N] that of the last processed position (zeros before the first): the current session's
     void *q8, *xq, *escr;
     int32_t *ids, *grp_start, *n_groups, *ent_dst, *ent_tok, *tok, *pos0, *pick;
+    int32_t *kg_c = nullptr, *kg_r = nullptr;   // fork: group_old's counting-sort scratch (kg_count / kg_scan / kg_scatter), for T * top_k entries
     int32_t* hpin = nullptr;   // pinned staging: [0] decode token, [1] position, [2..9] picks, [10] max rows, [16..] tokens
     unsigned long long* grp_ptr;
     float *pacc, *pm, *pl, *amv;
@@ -2224,6 +2285,8 @@ struct Engine {
         }
         CK(cudaMalloc(&escr, K::native_expert_scratch_bytes((int64_t) (T * Kp), (int64_t) FF)));
         ids = dalloc_t<int32_t>(T * Kp);
+        kg_c = dalloc_t<int32_t>((size_t) 512 * ((T * Kp + 255) / 256));
+        kg_r = dalloc_t<int32_t>(T * Kp);
         grp_ptr = dalloc_t<unsigned long long>(std::min<size_t>(T * Kp, (size_t) g.n_expert) + 1);
         grp_start = dalloc_t<int32_t>(std::min<size_t>(T * Kp, (size_t) g.n_expert) + 1);
         n_groups = dalloc_t<int32_t>(1);
@@ -2697,6 +2760,15 @@ struct Engine {
                    int32_t* o_dst, int32_t* o_tok, const uint8_t* wb = nullptr) {
         const int Kp = (int) m->top_k, n_ent = T * Kp;
         const uint8_t* bl = wb ? wb : L.blobs;
+        // prompt-sized calls take the counting sort (kg_count / kg_scan / kg_scatter, 3 launches); decode-sized ones (one launch matters
+        // there) and more than 512 experts keep the one-block kernels below.  ponytail: 1024 entries is a guess, not measured
+        if (m->g.n_expert <= 512 && n_ent >= 1024) {
+            const int nt = (n_ent + 255) / 256;
+            kg_count<<<nt, 256, 0, st>>>(ids, n_ent, slot_of, nt, kg_c, kg_r);
+            kg_scan<<<1, 256, 0, st>>>((int) m->g.n_expert, nt, kg_c, slot_of, bl, L.stride, o_ptr, o_start, o_ng);
+            kg_scatter<<<nt, 256, 0, st>>>(ids, n_ent, Kp, slot_of, nt, kg_c, kg_r, o_dst, o_tok);
+            return;
+        }
         if (slot_of)
             k_group_hy<<<1, kThreads, 0, st>>>(ids, n_ent, Kp, (int) m->g.n_expert, slot_of, bl, L.stride, o_ptr, o_start,
                                                o_ng, o_dst, o_tok);
