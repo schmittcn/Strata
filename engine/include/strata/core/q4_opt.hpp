@@ -34,6 +34,10 @@ inline bool q4_opt_enabled() {
         return v != nullptr && v[0] == '0';
     }();
     if (env_off) return false;
+    // fork (fork/hip-q4opt-env): STRATA_Q4_OPT=1 turns qwen4-opt on for any HIP card again, as before upstream 102954924 (gfx1030: the int8 expert
+    // kernels take Q4_K down only under it; without it Qwen4 UD-IQ4_XS prompts run -30%)
+    static const bool env_on = [] { const char* v = std::getenv("STRATA_Q4_OPT"); return v != nullptr && v[0] != '\0' && v[0] != '0'; }();
+    if (env_on) return true;
     if (strata::core::rdna23_active()) return true;
     if (strata::core::q4_arch_enabled()) return true;
 #if defined(STRATA_HALO_Q4_BUILD)
