@@ -143,6 +143,9 @@ void native_expert_i8_quantize(const float* x, int64_t n_rows, int64_t n_cols, v
 /// no host-to-device copy, so the write does not queue behind other copies in the copy engine (the prompt path's streamed experts).  False: too many bytes, or the launch failed.
 constexpr size_t kI8PutRecordMax = 512;
 bool native_expert_i8_put_record(void* dst, const void* src, size_t bytes, void* stream);
+/// Fork prototype (src/kernels/cuda/i8_dense.cuh, STRATA_DENSE_I8=1): Y[T][N] = X_f16[T][K] . W[N][K]^T on the OWN-I8 down kernel (W one
+/// "expert", the T rows its entries).  False (nothing launched) when off, T < 64, or the type / shape is not covered; Y stride N.
+bool native_dense_i8(int ggml_type, const uint16_t* X, const void* W, float* Y, int64_t T, int64_t N, int64_t K, void* stream);
 void native_expert_i8(const NativeExpertLayout& L, const unsigned long long* grp_ptr, const int32_t* grp_start, const int32_t* n_groups,
                       const int32_t* ent_dst, const int32_t* ent_tok, int64_t cap_groups, int64_t cap_entries, const void* x_q8_1,
                       void* scratch, float* out, void* stream);
