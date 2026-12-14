@@ -63,6 +63,13 @@ matters (upstream rewrites it every release).
   standard-v1: no gain (hit 64.1 vs 64.7%, decode within noise): fair swaps converge within the first requests
   (`strata-bench/2026-12-05-ornith-hillclimb/PLAN.md`). Parked 2026-12-05.
 
+- RDNA2 leap (Stickman803, #8206): branch `exp/rdna2-leap` = their `rdna2-leap` 8f424051f unchanged (on upstream main
+  7db50583b; hand-written gfx1030-1032 prompt kernels behind `STRATA_RG`, plus `STRATA_Q4_OPT=1` opening q4_opt on any
+  HIP card). Qwen4 UD-IQ4_XS with `STRATA_Q4_OPT=1 STRATA_RG=15`: prompt 2797 / 2880 tok/s at 8K / 25K vs stock 1195 / 1294,
+  decode equal, KL vs stock 0.013, 7 sampled hard-set pairs 19.6 vs live fork 20.0 (`strata-bench/2026-12-14-rdna2-leap-*`).
+  Qwen4 engine only (`prefill.cpp`, `qsa_prompt_attn.cu`, `native_expert_i8`); not merged into `local`. Built from the
+  worktree `~/LLM/Strata-leap` (`build-q4gguf`).
+
 ## Dropped patches
 
 - `STRATA_Q36_ROUTE_SIDE` (hybrid MoE routing copies on a side stream; branch deleted; the code is commit
