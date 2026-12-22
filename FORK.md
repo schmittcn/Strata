@@ -34,7 +34,7 @@ matters (upstream rewrites it every release).
 
 | Patch | Branch / commit | Status | Recheck after an upstream merge |
 |---|---|---|---|
-| `--kv fp8` decode attention per KV-head group (`k_attn_part8g`), bit-identical to `k_attn_part8` since 2026-12-22 | `pr/q36-attn8-gqa-v2` | #7397 closed in the 2026-12-22 backlog cleanup (not rejected); fresh PR prepared | Ornith 40K decode |
+| `--kv fp8` decode attention per KV-head group (`k_attn_part8g`), bit-identical to `k_attn_part8` since 2026-12-22 | `pr/q36-attn8-gqa-v2` | #7397 closed in the 2026-12-22 backlog cleanup (not rejected); fresh PR #10913 opened 2026-12-22 | Ornith 40K decode |
 | strata-inkling on RDNA2: rocBLAS prompt route, tiled attention, KV splits | `pr/ink-rdna2-prompt` | #7335 closed in the same cleanup; to be split, rocBLAS part first (`pr/ink-rdna2-rocblas`), low priority | Inkling prompt tok/s |
 | int8 expert kernels: IQ4_XS as a down format | - | IN UPSTREAM since v0.2.37 (#8738, replaces our #6197). Fork copy dropped in merge a053a98dd | - |
 | int8 expert kernels: Q4_K as a down format | - | IN UPSTREAM since v0.2.37 (our #7617). Fork copy dropped in merge a053a98dd. q4_lite builds still gate it behind `q4_opt_lossy()`, so the `STRATA_Q4_OPT=1` hook stays | - |
