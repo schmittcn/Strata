@@ -667,7 +667,7 @@ static bool attn8_gqa() {
     return on;
 }
 
-/// k_attn_part8 with the G query heads of one KV head in one block (fork, 2026-11-28): each K / V cell is read once for the
+/// k_attn_part8 with the G query heads of one KV head in one block: each K / V cell is read once for the
 /// group instead of once per query head, K 16 bytes at a time, and the V scale folded into the softmax weights.  Writes
 /// the same pacc / pm / pl as k_attn_part8, so k_attn_merge is unchanged.  STRATA_Q36_ATTN8_GQA=0: the per-head kernel.
 /// grid (n_chunk, nt * HKV), block kChunkCells (= HD = 256); H / HKV == G.
@@ -713,7 +713,10 @@ __global__ void __launch_bounds__(256) k_attn_part8g(const float* q, const int8_
 #pragma unroll
                 for (int g = 0; g < G; ++g) {
                     const float4 qv = *(const float4*) &qs[g][i * 16 + u * 4];
-                    a[g] += qv.x * k0 + qv.y * k1 + qv.z * k2 + qv.w * k3;
+                    a[g] += qv.x * k0;   // one at a time, in k_attn_part8's order: the same rounding
+                    a[g] += qv.y * k1;
+                    a[g] += qv.z * k2;
+                    a[g] += qv.w * k3;
                 }
             }
         }
