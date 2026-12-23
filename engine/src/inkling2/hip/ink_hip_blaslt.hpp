@@ -5,11 +5,18 @@
 #pragma once
 
 #include "strata/hip_uma_guard.hpp"
+#include "../../prefill/rocblas_tuning.hpp"
 
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
+#include <algorithm>
 #include <chrono>
+#include <cstdio>
+#include <filesystem>
+#include <map>
+#include <string>
+#include <tuple>
 #include <unordered_map>
 
 #ifdef _WIN32
@@ -178,8 +185,7 @@ public:
                     if (strata::hip_uma::alloc_gpu_buffer(rb_tmp_, n * 2, false) != hipSuccess) return false;
                 }
                 const auto h0 = std::chrono::steady_clock::now();
-                if (fn_rb_gemm_ex_(rb_handle_, kOpT, kOpN, N, M, K, &alpha, W_nk, t, K, X_mk, t, K, &beta,
-                                   rb_tmp_.dev_ptr, 150, N, rb_tmp_.dev_ptr, 150, N, 151, 0, 0, 0) != 0) return false;
+                if (!rb_gemm16(W_nk, X_mk, rb_tmp_.dev_ptr, M, N, K, alpha)) return false;
                 host_ms += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - h0).count();
                 ++host_calls;
                 k_rb_f16_to_f32<<<static_cast<unsigned>((n + 255) / 256), 256, 0, stream>>>(
@@ -227,10 +233,8 @@ public:
     bool gemm_f16_f16(const void* W_nk, const void* X_mk, void* Y_mn,
                       int M, int N, int K, hipStream_t stream, float alpha = 1.0f) noexcept {
         if (!rb_handle_ || M <= 0 || N <= 0 || K <= 0) return false;
-        const float beta = 0.0f;
         if (fn_rb_set_stream_(rb_handle_, stream) != 0) return false;
-        return fn_rb_gemm_ex_(rb_handle_, kOpT, kOpN, N, M, K, &alpha, W_nk, 150, K, X_mk, 150, K, &beta,
-                              Y_mn, 150, N, Y_mn, 150, N, 151, 0, 0, 0) == 0;
+        return rb_gemm16(W_nk, X_mk, Y_mn, M, N, K, alpha);
     }
 
     bool gemm_f16_f32(const void* W_nk, const void* X_mk, float* Y_mn,
@@ -248,6 +252,8 @@ public:
             if (cp.md && fn_md_destroy_) fn_md_destroy_(cp.md);
         }
         cache_.clear();
+        rb_picks_.clear();
+        rb_table_ = {};
         if (rb_handle_ && fn_rb_destroy_) { fn_rb_destroy_(rb_handle_); rb_handle_ = nullptr; }
         strata::hip_uma::free_gpu_buffer(rb_tmp_);
         if (pref_ && fn_pref_destroy_) { fn_pref_destroy_(pref_); pref_ = nullptr; }
@@ -266,6 +272,48 @@ public:
     }
 
 private:
+    // One FP16-in / FP16-out GEMM (ldc = N), through the tuning table's solution for this shape when it has one.
+    bool rb_gemm16(const void* W, const void* X, void* Y, int M, int N, int K, float alpha) noexcept {
+        const float beta = 0.0f;
+        auto run = [&](int algo, int32_t solution) {
+            return fn_rb_gemm_ex_(rb_handle_, kOpT, kOpN, N, M, K, &alpha, W, 150, K, X, 150, K, &beta,
+                                  Y, 150, N, Y, 150, N, 151, algo, solution, 0) == 0;
+        };
+        if (!rb_table_.rows().empty()) {
+            auto [it, fresh] = rb_picks_.try_emplace(std::make_tuple(M, N, K));
+            RbPick& p = it->second;
+            if (fresh) {
+                if (const auto* row = rb_table_.closest(N, K, N, M); row && row->tuned) p = {true, row->solution, 0};
+            }
+            if (p.tuned) {
+                if (run(1, p.solution)) return true;    // 1 = rocblas_gemm_algo_solution_index
+                if (++p.refusals >= 3) p.tuned = false;  // the first call can fail before rocBLAS has loaded its library
+            }
+        }
+        return run(0, 0);
+    }
+
+    // STRATA_ROCBLAS_TUNING: a table file, or a directory holding <arch>-rocblas-<version>.txt (as in prefill/gemm.cu)
+    void load_rb_table(int (*get_version)(char*, size_t)) noexcept {
+        const char* path = std::getenv("STRATA_ROCBLAS_TUNING");
+        if (!path || !*path || !get_version) return;
+        char version[128] = {0};
+        int device = 0;
+        hipDeviceProp_t prop{};
+        if (get_version(version, sizeof version) != 0 || hipGetDevice(&device) != hipSuccess ||
+            hipGetDeviceProperties(&prop, device) != hipSuccess) return;
+        std::string arch(prop.gcnArchName), tag(version), err;
+        arch.resize(std::min(arch.find(':'), arch.size()));
+        while (!tag.empty() && tag.back() == '.') tag.pop_back();
+        std::filesystem::path file(path);
+        std::error_code ec;
+        if (std::filesystem::is_directory(file, ec)) file /= arch + "-rocblas-" + tag + ".txt";
+        strata::prefill::rocblas_tuning::Table table;
+        if (table.load(file.string(), arch, version, err)) rb_table_ = std::move(table);
+        std::fprintf(stderr, "inkling2/hip: rocBLAS table %s: %s\n", file.string().c_str(),
+                     err.empty() ? (std::to_string(rb_table_.rows().size()) + " rows").c_str() : err.c_str());
+    }
+
     bool init_rocblas() noexcept {
 #ifdef _WIN32
         lib_ = static_cast<void*>(LoadLibraryA("rocblas.dll"));
@@ -288,6 +336,7 @@ private:
             release();
             return false;
         }
+        load_rb_table(reinterpret_cast<int (*)(char*, size_t)>(sym("rocblas_get_version_string")));
         ready_ = true;
         return true;
     }
@@ -371,6 +420,9 @@ private:
     FnDestroy     fn_rb_destroy_    = nullptr;
     FnRbSetStream fn_rb_set_stream_ = nullptr;
     FnRbGemmEx    fn_rb_gemm_ex_    = nullptr;
+    struct RbPick { bool tuned = false; int solution = 0; int refusals = 0; };
+    strata::prefill::rocblas_tuning::Table rb_table_;
+    std::map<std::tuple<int, int, int>, RbPick> rb_picks_;   // (M, N, K)
 
     void* lib_ = nullptr;
     void* handle_ = nullptr;
