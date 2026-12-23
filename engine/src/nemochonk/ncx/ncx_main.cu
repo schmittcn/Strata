@@ -116,6 +116,7 @@ static void ncx_prefetch_mmap(const void* ptr, size_t bytes) {
 }
 #else
 #include <sys/mman.h>
+#include <sys/prctl.h>
 static void ncx_prefetch_mmap(const void* ptr, size_t bytes) {
     if (!ptr || !bytes) return;
     const uintptr_t p = reinterpret_cast<uintptr_t>(ptr);
@@ -5192,6 +5193,10 @@ static int ncx_vmmtest() {
 #include "ncx_pptest.inc"
 
 int main(int argc, char** argv) {
+#if defined(STRATA_USE_HIP) && defined(__linux__)
+    // khugepaged merging pages under ROCm's pinned host memory makes the amdgpu driver stop the queues (~2.5 s per hit with 30 GiB pinned)
+    if (!std::getenv("NCX_THP")) (void)prctl(PR_SET_THP_DISABLE, 1, 0, 0, 0);
+#endif
     if (argc < 2) { std::fprintf(stderr, "usage: ncx s5check|run|golden|dumptaps --model PACK ...\n"); return 1; }
     {   // host wake-up policy of the per-layer router sync (NCX_SCHED=auto|spin|yield|block; spin measured no faster on the 3090 box)
         const char* sv = std::getenv("NCX_SCHED");
