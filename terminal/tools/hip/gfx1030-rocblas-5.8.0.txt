@@ -115,6 +115,7 @@ f16o 12288 2560 12288 1536 -1086328261   # 2.52671 ms -> 2.39106 ms
 f16o 12288 2560 12288 2048 -1086328245   # 3.35857 ms -> 3.12488 ms
 f16o 12288 2560 12288 4096 -1086328245   # 6.70986 ms -> 6.10508 ms
 f16o 12288 2560 12288 8192 default   # 13.3167 ms
+# 2048-wide shapes (Qwen4-35B-A3B at the q4_lite geometry), measured 2026-12-22 on another RX 6900 XT, T 128..8192; a solution is listed only where it beat the default by 5% in both of two passes
 f16o 1 2048 1 128 -9   # 0.0363 ms -> 0.0076 ms
 f16o 1 2048 1 256 -9   # 0.0975 ms -> 0.0081 ms
 f16o 1 2048 1 512 -9   # 0.1594 ms -> 0.0102 ms
