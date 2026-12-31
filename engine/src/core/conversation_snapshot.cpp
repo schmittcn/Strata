@@ -387,13 +387,6 @@ bool transfer(void* dst, const void* src, size_t n, std::string& error) {
     return false;
 }
 
-bool flush_hip_batch(conversation_detail::ScopedHipCopyBatch& batch, std::string& error) {
-    const cudaError_t e = batch.flush();
-    if (e == cudaSuccess) return true;
-    error = std::string("conversation snapshot copy: ") + cudaGetErrorString(e);
-    return false;
-}
-
 // STRATA_PARK_HOST_MEMCPY=1 (opt-in, default OFF): for kv_mode != 0 (streamed/draft-ring K/V whose parts 0..3 live
 // in pinned host memory st.host.*), use resize_for_overwrite() and multi-threaded host std::memcpy instead of
 // zero-filling resize() plus per-segment synchronous CUDA/WDDM copy calls.
@@ -560,7 +553,6 @@ bool conversation_kv_save(ConversationKv& image, const QsaState& st, const Model
     const auto src = pools(st);
     const std::array<size_t,5> sizes = {l.data, l.value_data, l.scales, l.value_scales, l.pooled};
     const std::array<ConversationBuffer*,5> dst = {&image.k, &image.v, &image.k_scale, &image.v_scale, &image.pooled};
-    conversation_detail::ScopedHipCopyBatch hip_batch;
     if (st.shared_kv) {
         image.dev_tag = 0;
         const int64_t n_pages = l.cells / l.page_size;
@@ -620,7 +612,7 @@ bool conversation_kv_save(ConversationKv& image, const QsaState& st, const Model
                     return transfer(p, static_cast<const uint8_t*>(src[4]) + at, n, error);
                 })) return false;
         }
-        return flush_hip_batch(hip_batch, error);
+        return true;
     }
     // STRATA_PARK_VRAM_MIB: this layer's parts go into the park's slot under a fresh tag (0: no slot this park)
     image.dev_tag = park_async().slot != nullptr ? vram_kv().next_tag++ : 0;
@@ -742,7 +734,7 @@ bool conversation_kv_save(ConversationKv& image, const QsaState& st, const Model
         if (trace)
             kv_save_trace().copy += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - tc0).count();
     }
-    return flush_hip_batch(hip_batch, error);
+    return true;
 }
 
 bool conversation_kv_validate(const ConversationKv& image, const QsaState& st, const ModelGeometry& g,
@@ -933,7 +925,6 @@ bool conversation_kv_restore(const ConversationKv& image, const QsaState& st, co
     if (!conversation_kv_validate(image, st, g, upto, index, error)) return false;
     const std::array<const ConversationBuffer*,5> src = {&image.k, &image.v, &image.k_scale, &image.v_scale, &image.pooled};
     const auto dst = pools(st);
-    conversation_detail::ScopedHipCopyBatch hip_batch;
     if (st.shared_kv) {
         conversation_park_join();
         if (st.shared_kv_layer_idx == 0) {
@@ -966,7 +957,7 @@ bool conversation_kv_restore(const ConversationKv& image, const QsaState& st, co
                 if (!sync_e12_shadow_quantize(st, image.pooled_rows, false, error)) return false;
             }
         }
-        return flush_hip_batch(hip_batch, error);
+        return true;
     }
     std::array<size_t,5> sizes{}, off{};
     for (size_t i = 0; i < src.size(); ++i) sizes[i] = src[i]->size();
@@ -975,7 +966,6 @@ bool conversation_kv_restore(const ConversationKv& image, const QsaState& st, co
         for (size_t i = 0; i < src.size(); ++i)
             if (!transfer(dst[i], static_cast<const uint8_t*>(slot->p) + off[i], sizes[i], error)) return false;
         if (sizes[4] > 0 && !sync_e12_shadow_quantize(st, image.pooled_rows, false, error)) return false;
-        if (!flush_hip_batch(hip_batch, error)) return false;
         sync_ring_positions(st, upto, upto);
         return refresh_residency(st, g, upto, error);
     }
@@ -993,7 +983,6 @@ bool conversation_kv_restore(const ConversationKv& image, const QsaState& st, co
                 return transfer(static_cast<uint8_t*>(dst[4]) + at, p, n, error);
             })) return false;
         if (src[4]->size() > 0 && !sync_e12_shadow_quantize(st, image.pooled_rows, false, error)) return false;
-        if (!flush_hip_batch(hip_batch, error)) return false;
         sync_ring_positions(st, upto, upto);
         return refresh_residency(st, g, upto, error);
     }
@@ -1009,7 +998,6 @@ bool conversation_kv_restore(const ConversationKv& image, const QsaState& st, co
                 return transfer(static_cast<uint8_t*>(dst[i]) + at, p, n, error);
             })) return false;
     if (src[4]->size() > 0 && !sync_e12_shadow_quantize(st, image.pooled_rows, false, error)) return false;
-    if (!flush_hip_batch(hip_batch, error)) return false;
     sync_ring_positions(st, upto, upto);
     return refresh_residency(st, g, upto, error);
 }
@@ -1033,7 +1021,6 @@ bool conversation_kv_restore_prefix(const ConversationKv& image, const QsaState&
     for (size_t i = 0; i < src.size(); ++i)
         if (sizes[i] > src[i]->size()) { error = "conversation snapshot: prefix beyond the K/V payload"; return false; }
     const auto dst = pools(st);
-    conversation_detail::ScopedHipCopyBatch hip_batch;
     if (st.shared_kv) {
         conversation_park_join();
         if (st.shared_kv_layer_idx == 0) {
@@ -1066,7 +1053,7 @@ bool conversation_kv_restore_prefix(const ConversationKv& image, const QsaState&
                 if (!sync_e12_shadow_quantize(st, l.pooled_rows, false, error)) return false;
             }
         }
-        return flush_hip_batch(hip_batch, error);
+        return true;
     }
     // STRATA_PARK_VRAM_MIB: the prefix is the leading bytes of each part in the slot too
     std::array<size_t,5> off{};
@@ -1075,7 +1062,6 @@ bool conversation_kv_restore_prefix(const ConversationKv& image, const QsaState&
         for (size_t i = 0; i < src.size(); ++i)
             if (!transfer(dst[i], static_cast<const uint8_t*>(slot->p) + off[i], sizes[i], error)) return false;
         if (sizes[4] > 0 && !sync_e12_shadow_quantize(st, l.pooled_rows, false, error)) return false;
-        if (!flush_hip_batch(hip_batch, error)) return false;
         sync_ring_positions(st, captured, upto);
         return refresh_residency(st, g, upto, error);
     }
@@ -1093,7 +1079,6 @@ bool conversation_kv_restore_prefix(const ConversationKv& image, const QsaState&
                 return transfer(static_cast<uint8_t*>(dst[4]) + at, p, n, error);
             })) return false;
         if (sizes[4] > 0 && !sync_e12_shadow_quantize(st, l.pooled_rows, false, error)) return false;
-        if (!flush_hip_batch(hip_batch, error)) return false;
         sync_ring_positions(st, captured, upto);
         return refresh_residency(st, g, upto, error);
     }
@@ -1109,7 +1094,6 @@ bool conversation_kv_restore_prefix(const ConversationKv& image, const QsaState&
                 return transfer(static_cast<uint8_t*>(dst[i]) + at, p, n, error);
             })) return false;
     if (sizes[4] > 0 && !sync_e12_shadow_quantize(st, l.pooled_rows, false, error)) return false;
-    if (!flush_hip_batch(hip_batch, error)) return false;
     sync_ring_positions(st, captured, upto);
     return refresh_residency(st, g, upto, error);
 }
