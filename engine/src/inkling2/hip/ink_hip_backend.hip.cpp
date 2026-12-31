@@ -1999,7 +1999,7 @@ public:
             // ~300-400 hot expert slots on 12-16 GB RDNA2/3 cards) instead of the old 256 MiB (~48-slot)
             // cap that thrashed every single token on partial-VRAM builds like SQ-20.
             if (static_vram_budget > stage2_b + 32u * max_exp_bytes) {
-                hybrid_cache_budget = std::min<size_t>(2048ULL << 20, std::max<size_t>(32u * max_exp_bytes, static_vram_budget / 4));
+                hybrid_cache_budget = std::min<size_t>(256ULL << 20, std::max<size_t>(32u * max_exp_bytes, static_vram_budget / 4));  // fork: 256 MiB cap again, 2 GiB costs SQ-15 prompt speed on 16 GB
                 static_vram_budget -= (hybrid_cache_budget + stage2_b);
             } else if (static_vram_budget > stage2_b + 16u * max_exp_bytes) {
                 hybrid_cache_budget = std::min<size_t>(256ULL << 20, std::max<size_t>(16u * max_exp_bytes, static_vram_budget / 10));
