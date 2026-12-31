@@ -709,7 +709,6 @@ __global__ void __launch_bounds__(256, 2) k_gemm_fdot2_64_r2(
 #endif
 }
 
-#include "ncx_r2_gemm.inc"  // fork: #10444
 // Per-device persistent workspace for HIP trunk prefill GEMM (multi-GPU safe for #12376)
 struct HipGemmWs {
     int8_t* ah = nullptr;
@@ -776,9 +775,6 @@ static bool launch_hip_gemm_impl(
             k_gemm_i8_wmma_64<CODE, OutT><<<grid, 128, 0, st>>>(w_raw, w_sc, w_sd, w_su, ws.ah, ws.asc, M, N, K, y);
         }
         return true;
-    }
-    if constexpr (CODE == DC_S8) {  // fork: #10444 RDNA2 sdot4 S8_K trunk GEMM (ncx_r2_gemm.inc); NCX_R2_GEMM=0 = upstream fdot2
-        if (gen == 10 && !act && r2t_gemm_launch<OutT>(static_cast<const int8_t*>(w_raw), w_sc, x, M, N, K, fwht, y, st)) return true;
     }
     if (gen == 10) {
         const size_t need_h = (size_t)M * K * sizeof(_Float16);
