@@ -76,7 +76,7 @@ matters (upstream rewrites it every release).
 
 ## Dropped patches
 
-- NemoChonk RDNA2 kernels from #10444 (JustNoLimit; sdot4 grouped prefill experts, S8_K trunk GEMM, slab readahead). Removed 2026-12-31 in `26c3247ff` (`fork/drop-ncx-10444`), together with the Compact model, the only file it helped (prompt +29 to +31% vs stock v0.2.47; not compared with stock v0.2.48). On IQ3_XXS stock = fork (`strata-bench/2026-12-31-ncx-iq3xxs/RESULT.md`). Way back: merge 783bdc16e plus the rename fix 39b837f7b.
+- NemoChonk RDNA2 kernels from #10444 (JustNoLimit; sdot4 grouped prefill experts, S8_K trunk GEMM, slab readahead). Removed 2026-12-31 in `26c3247ff` (`fork/drop-ncx-10444`), together with the Compact model, the only file it helped (prompt +29 to +31% vs stock v0.2.47; not compared with stock v0.2.48). On IQ3_XXS stock = fork (`strata-bench/2026-12-31-ncx-iq3xxs/RESULT.md`). Rechecked on v0.2.48 with and without the patch: equal (`strata-bench/2026-12-31-ncx-drop10444/RESULT.md`). Way back: merge 783bdc16e plus the rename fix 39b837f7b.
 
 - `STRATA_Q36_ROUTE_SIDE` (hybrid MoE routing copies on a side stream; branch deleted; the code is commit
   `a379113d0` in `local`'s history). Removed 2026-11-28. It won a narrow A/B (400-token story, temperature 0.6, thinking off: Ornith
