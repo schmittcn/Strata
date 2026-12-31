@@ -8362,7 +8362,7 @@ void Engine::run_moe_pool(Layer& l, int T, int phase) {
             for (int e : missing) {
                 const int g = base_g + e;
                 const uint64_t nb = pack.experts[(size_t)g].bytes;
-                if (tier.pin_off[(size_t)g] >= 0 || nb == 0) continue;  // (length 0 would mean "to the end of the file")
+                if (tier.pin_ptr[(size_t)g] || nb == 0) continue;  // (length 0 would mean "to the end of the file")
                 if (ahead + nb > ((uint64_t)512 << 20)) break;
                 posix_fadvise(pack.fd, (off_t)pack.experts[(size_t)g].off, (off_t)nb, POSIX_FADV_WILLNEED);
                 ahead += nb;
