@@ -85596,6 +85596,39 @@
    "retired_in": ""
   },
   {
+   "name": "STRATA_Q36_FAIR_SWAPS",
+   "backends": [
+    "cuda-hip"
+   ],
+   "reads": [
+    {
+     "file": "engine/src/qwen35/q36_engine.cu",
+     "line": 3679,
+     "backend": "cuda-hip",
+     "fn": "getenv"
+    }
+   ],
+   "parse": "int",
+   "default_state": null,
+   "code_default": "-1",
+   "engine_sets": [],
+   "engine_defaults": [],
+   "launch_files": [],
+   "launch_sets": [],
+   "launch_reads": [],
+   "doc_mentions": [],
+   "first_commit": "1eeda62f28",
+   "first_date": "2026-12-01",
+   "since": null,
+   "last_commit": "1eeda62f28",
+   "last_date": "2026-12-01",
+   "status": "opt-in",
+   "owner": "qwen35/q36",
+   "note": "Fork only. N expert swaps per rebalance; the walk starts one layer later each time and every layer's counts decay, so late layers get slots too. 0: fair walk with the caller's swap count; unset: upstream's walk",
+   "retire_after": "",
+   "retired_in": ""
+  },
+  {
    "name": "STRATA_Q36_FIXED_SLOTS",
    "backends": [
     "cuda-hip"
@@ -86214,6 +86247,39 @@
    "status": "research",
    "owner": "qwen35",
    "note": "[auto] off unless set, not documented for users",
+   "retire_after": "",
+   "retired_in": ""
+  },
+  {
+   "name": "STRATA_Q36_THP",
+   "backends": [
+    "hip"
+   ],
+   "reads": [
+    {
+     "file": "engine/src/qwen35/q36_main.cpp",
+     "line": 12,
+     "backend": "hip",
+     "fn": "getenv"
+    }
+   ],
+   "parse": "string",
+   "default_state": null,
+   "code_default": null,
+   "engine_sets": [],
+   "engine_defaults": [],
+   "launch_files": [],
+   "launch_sets": [],
+   "launch_reads": [],
+   "doc_mentions": [],
+   "first_commit": "74d6163666",
+   "first_date": "2026-12-23",
+   "since": null,
+   "last_commit": "74d6163666",
+   "last_date": "2026-12-23",
+   "status": "rollback",
+   "owner": "qwen35/q36",
+   "note": "Fork only, Linux HIP. Set (any value): allows transparent huge pages again; by default the process turns them off because they make the amdgpu driver pause the queues while loading",
    "retire_after": "",
    "retired_in": ""
   },

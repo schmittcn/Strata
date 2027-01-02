@@ -10,7 +10,7 @@ debugging and are kept in `terminal/data/settings-register.json`.
 A number or a word is set like any environment variable, for example `STRATA_KVA=1`. In the Terminal, `strata launch --set NAME=value`
 puts it in the model's run configuration.
 
-## Switches you can turn on (1053)
+## Switches you can turn on (1054)
 
 Off unless you set them. The last column says where each one is described.
 
@@ -871,6 +871,7 @@ Off unless you set them. The last column says where each one is described.
 | `STRATA_Q2_BITPLANE` | on / off | CPU | [DETAILS.md](DETAILS.md), [README.md](bench-results/2026-10-09-community-rtx-5060-ti-e5-2680-v4/README.md) |
 | `STRATA_Q36_CKPT_EVERY` | on / off | NVIDIA and AMD | - |
 | `STRATA_Q36_CKPT_N` | on / off | NVIDIA and AMD | - |
+| `STRATA_Q36_FAIR_SWAPS` | number | NVIDIA and AMD | - |
 | `STRATA_Q36_FIXED_SLOTS` | on / off | NVIDIA and AMD | [QWEN36.md](QWEN36.md) |
 | `STRATA_Q36_MTP_SAMPLED` | on / off | NVIDIA and AMD | - |
 | `STRATA_Q36_PEER_FIXED` | on / off | NVIDIA and AMD | - |
@@ -1070,7 +1071,7 @@ Off unless you set them. The last column says where each one is described.
 | `STRATA_XTX_Q4` | on / off | NVIDIA and AMD | [AMD_HIP.md](AMD_HIP.md) |
 | `STRATA_ZERO_COPY_COMBINE` | number | NVIDIA and AMD | - |
 
-## Switches that go back to earlier behaviour (326)
+## Switches that go back to earlier behaviour (328)
 
 These behaviours are on by default. Setting the switch returns the earlier behaviour; the notes in the register say which
 version made it the default.
@@ -1324,6 +1325,7 @@ version made it the default.
 | `STRATA_Q36_ATTN8_GQA` | on / off | NVIDIA and AMD | - | - |
 | `STRATA_Q36_CHUNK` | number | NVIDIA and AMD | v0.2.16 | [QWEN36.md](QWEN36.md) |
 | `STRATA_Q36_KEEP_STAGING` | on / off | NVIDIA and AMD | v0.2.17 | - |
+| `STRATA_Q36_THP` | text | AMD | - | - |
 | `STRATA_Q4S_DEC_SG16` | on / off | Intel Arc | - | - |
 | `STRATA_Q4S_I8_XMX` | on / off | Intel Arc | - | - |
 | `STRATA_Q4S_PCIE_TIER` | on / off | NVIDIA and AMD | v0.2.32 | - |

@@ -44,6 +44,7 @@ matters (upstream rewrites it every release).
 | NemoChonk without transparent huge pages: one `prctl` at the start of `main` in `engine/src/nemochonk/ncx/ncx_main.cu` (Linux HIP; `NCX_THP=1` = off) | on `local` | LIVE 2026-12-23: driver pauses 4-27 s -> 6 ms per run, normal speed unchanged. Upstream: pauses known (#5949), not for ncx. Data: `strata-bench/2026-12-23-kfd-evict/RESULT.md` |
 | Ornith without transparent huge pages: the same `prctl` at the start of `main` in `engine/src/qwen35/q36_main.cpp` (Linux HIP; `STRATA_Q36_THP=1` = off) | `fork/q36-no-thp` (74d616366) | LIVE 2026-12-23: driver pauses while loading after Qwen4 UD 0.6-1.8 s -> 0 ms (3 of 3), start +3 s, 8K prompt -1%, rest equal. First candidate to drop once AMD fixes drm/amd #5475. Backup `strata-ornith.bak-20261223-thp`. Data: `strata-bench/2026-12-23-memcheck/RESULT.md` |
 | `tools/local/strata-switch` and local setup fixes | various | fork-only tooling | - |
+| Settings register entries for `STRATA_Q36_FAIR_SWAPS`, `STRATA_Q36_THP`, `STRATA_Q36_ATTN8_GQA` | on `local` | 2027-01-02, so `tools/test_settings_register.py` passes | `python3 tools/settings_register.py --docs` if the counters in `docs/SETTINGS.md` conflict, then `--check`; remove an entry together with its switch |
 
 ## Upstream issues we filed that affect this setup
 
