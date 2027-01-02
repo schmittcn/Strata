@@ -4444,21 +4444,6 @@ __global__ void __launch_bounds__(256) k_moe_reduce_buckets(
     moe_out[static_cast<size_t>(b) * D + d] = acc;
 }
 
-// k_moe_reduce_buckets over FP16 bucket outputs (the RDNA2 rocBLAS prompt route writes FP16 directly)
-__global__ void __launch_bounds__(256) k_moe_reduce_buckets_h(
-    const half_t* __restrict__ bucket_y, const int32_t* __restrict__ slotk_to_bidx, const float* __restrict__ topk_weights,
-    float* __restrict__ moe_out, int B, int top_k, int D) {
-    const int d = blockIdx.x * blockDim.x + threadIdx.x;
-    const int b = blockIdx.y;
-    if (d >= D || b >= B) return;
-    float acc = 0.0f;
-    for (int k = 0; k < top_k; ++k) {
-        const int sk = b * top_k + k;
-        acc = fmaf(static_cast<float>(bucket_y[static_cast<size_t>(slotk_to_bidx[sk]) * D + d]), topk_weights[sk], acc);
-    }
-    moe_out[static_cast<size_t>(b) * D + d] = acc;
-}
-
 // RDNA2 rocBLAS dense route: BF16 weights -> FP16 (exact for |w| in FP16 range), and FP16 GEMM out -> FP32 (+ bias)
 __global__ void __launch_bounds__(256) k_bf16_to_f16_vec4(const uint16_t* __restrict__ src, half_t* __restrict__ dst, size_t n4) {
     const size_t i = static_cast<size_t>(blockIdx.x) * blockDim.x + threadIdx.x;
