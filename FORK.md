@@ -92,6 +92,7 @@ Last recheck after an upstream merge: 2027-01-02, upstream 3a78c82f1 (v0.2.49): 
 - **Fork patch 8874dcfe6 (revert of #10741) DROPPED:** upstream turns the copy ring off on gfx103x itself (ecf97b086, `STRATA_HIP_BOUNCE_RING=1` forces it on). Hang test 12 of 12 clean.
 - `STRATA_Q4_TIER_RESET=0` removed from both Qwen4 profiles: off is the default now (#12802).
 - #10934 (Inkling rocBLAS) is upstream. Still ours: tiled attention, KV splits, rocBLAS table lookup, 256 MiB cache cap. The split-KV partials are 132 floats per row since this release; `sc_splitkv_part_` must match `ink_hip_ops.hip.h`.
+- Desktop memory margin, live since 2027-01-02: UD `--vram-reserve-mib 1500` (was 1100), Balanced 1356 + `STRATA_PREFILL_LM_MARGIN_MIB=704` (was 844 / 192; raise both by the same amount, the long-prompt route takes all free VRAM but that margin). Strata's free-VRAM figure on ROCm ignores other programs.
 - Inkling: built, engine NOT replaced and not run (its HIP code changed a lot). Test it before installing.
 - #13002 (NemoChonk drafting race) cherry-picked; drop it when upstream merges it.
 
